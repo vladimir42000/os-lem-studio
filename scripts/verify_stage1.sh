@@ -73,8 +73,9 @@ for name in ("bass_reflex", "transmission_line", "tl_taper", "tl_offset",
     reference = np.genfromtxt(cases / f"{name}.csv", names=True, delimiter=",")
     model = json.loads((cases / f"{name}.json").read_text())
     result = run_simulation(model, reference["frequency_hz"])
+    outlet = "spl_port" if name == "bass_reflex" else "spl_mouth"
     for series, column in [("spl_sum", "spl_combined_db"), ("spl_front", "spl_driver_db"),
-                           ("spl_mouth", "spl_outlet_db")]:
+                           (outlet, "spl_outlet_db")]:
         np.testing.assert_allclose(result.series[series], reference[column], atol=1e-6, rtol=0,
                                    err_msg=f"{name}: {column}")
     z = result.zin_complex_ohm
