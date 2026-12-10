@@ -52,7 +52,10 @@ python - <<'PY'
 from pathlib import Path
 from xml.etree import ElementTree
 
-for report in sorted(Path.cwd().glob("*.xml")):
+for repository in ("os-lem", "os-lem-opt", "os-lem-studio", "ausolveris"):
+    report = Path(f"{repository}.xml")
+    if not report.is_file():
+        raise SystemExit(f"Missing test report: {report}")
     cases = ElementTree.parse(report).findall(".//testcase")
     skipped = [c.get("name") for c in cases if c.find("skipped") is not None]
     if not cases or skipped:
@@ -65,27 +68,44 @@ import numpy as np
 from os_lem.api import run_simulation
 
 cases = Path("os-lem-studio/examples/studio-comparison")
-reference = np.genfromtxt(cases / "transmission_line.csv", names=True, delimiter=",")
-model = json.loads((cases / "transmission_line.json").read_text())
-result = run_simulation(model, reference["frequency_hz"])
-for series, column in [("spl_sum", "spl_combined_db"), ("spl_front", "spl_driver_db"),
-                       ("spl_mouth", "spl_outlet_db")]:
-    np.testing.assert_allclose(result.series[series], reference[column], atol=1e-6, rtol=0)
-z = result.zin_complex_ohm
-np.testing.assert_allclose(abs(z), reference["impedance_ohm"], atol=1e-6, rtol=0)
-np.testing.assert_allclose(np.angle(z, deg=True), reference["impedance_phase_deg"], atol=1e-6, rtol=0)
+for name in ("bass_reflex", "transmission_line", "tl_taper", "tl_offset",
+             "tl_stuffed", "tl_combined"):
+    reference = np.genfromtxt(cases / f"{name}.csv", names=True, delimiter=",")
+    model = json.loads((cases / f"{name}.json").read_text())
+    result = run_simulation(model, reference["frequency_hz"])
+    for series, column in [("spl_sum", "spl_combined_db"), ("spl_front", "spl_driver_db"),
+                           ("spl_mouth", "spl_outlet_db")]:
+        np.testing.assert_allclose(result.series[series], reference[column], atol=1e-6, rtol=0,
+                                   err_msg=f"{name}: {column}")
+    z = result.zin_complex_ohm
+    np.testing.assert_allclose(abs(z), reference["impedance_ohm"], atol=1e-6, rtol=0,
+                               err_msg=f"{name}: impedance magnitude")
+    np.testing.assert_allclose(np.angle(z, deg=True), reference["impedance_phase_deg"],
+                               atol=1e-6, rtol=0, err_msg=f"{name}: impedance phase")
+    print(f"{name}: {len(reference)} reference points matched")
 
 model = json.loads((cases / "tl_zoned_stuffing.json").read_text())
 loaded = [e for e in model["elements"] if "flow_resistivity" in e]
 assert len(loaded) == 2
+frequencies = np.geomspace(50, 500, 200)
 peaks = []
 for sigma in (1000, 3500, 10000):
     for section in loaded:
         section["flow_resistivity"] = sigma
-    sweep = run_simulation(model, np.geomspace(50, 500, 200))
+    sweep = run_simulation(model, frequencies)
     peaks.append(float(max(abs(sweep.zin_complex_ohm))))
 print("Zoned TL peak |Z| (ohm) for 1000, 3500, 10000 Pa s/m²:", peaks)
 assert peaks[0] > peaks[1] > peaks[2]
+
+baseline = sweep.zin_complex_ohm
+for section in loaded:
+    section["flow_resistivity"] = 1000
+    changed = run_simulation(model, frequencies).zin_complex_ohm
+    section["flow_resistivity"] = 10000
+    delta = np.max(np.abs(changed - baseline))
+    print(f"{section['id']}: individual resistivity change gives max |ΔZ| = {delta:.6g} ohm")
+    if not np.all(np.isfinite(changed)) or not delta > 1e-3:
+        raise SystemExit(f"{section['id']}: expected a measurable change in complex impedance")
 PY
 cd ausolveris
 fixture=examples/freecad/conical-fixture

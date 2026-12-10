@@ -14,10 +14,13 @@ JUnit reports and source checkouts after the run.
 The four application commits are pinned in `integration/stage1.json`.
 The Studio SHA identifies the application under test. This verification branch
 adds the runner, dependency lock, manifest and these instructions. The run checks
-the frontend build, four Python suites with zero skips, the unfilled TL against
-its 600-row reference, resistivity sensitivity in the zoned TL, and the six
-FreeCAD horn samples at 1 V RMS and 1 m. The absolute tolerances for reproducing
-the CAD fixture are 1e-6 ohm in complex impedance and 1e-5 dB in SPL.
+the frontend build and requires a nonempty JUnit report with zero skips for each
+of the four Python suites. It compares the bass reflex and five TL models with
+their checked-in 600-point references for SPL and electrical impedance, then
+checks the overall and individual resistivity sensitivity of the two filled
+sections in the zoned TL. These are numerical regressions against project fixtures.
+The FreeCAD sweep checks six samples at 1 V RMS and 1 m with absolute tolerances
+of 1e-6 ohm in complex impedance and 1e-5 dB in SPL.
 
 ## Supported development workflows
 
